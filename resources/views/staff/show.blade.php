@@ -23,6 +23,13 @@
     </div>
     @include('staff._notices')
 
+    <nav aria-label="Bagian tinjauan" class="mt-5 flex flex-wrap gap-x-5 gap-y-2 border-y border-line py-2 text-sm font-semibold text-primary">
+        @if ($submission)<a class="inline-flex min-h-11 items-center hover:underline" href="#documents-heading">Dokumen</a>@endif
+        <a class="inline-flex min-h-11 items-center hover:underline" href="#history-heading">Riwayat tinjauan</a>
+        @if ($pendingReview)<a class="inline-flex min-h-11 items-center hover:underline" href="#review-heading">Isi penilaian</a>@endif
+        @if ($publication || ($isAdmin && $application->stage === 'decided'))<a class="inline-flex min-h-11 items-center hover:underline" href="#publication-heading">Publikasi</a>@endif
+    </nav>
+
     @if ($isAdmin && $application->stage === 'submitted')
         <section class="card mt-8 p-6 sm:p-8" aria-labelledby="assignment-heading">
             <h2 id="assignment-heading" class="text-xl font-semibold">Tetapkan peninjau</h2>
@@ -78,9 +85,11 @@
                             <h3 class="break-words font-semibold">{{ $document->label }}</h3>
                             <p class="mt-2 break-all text-sm">{{ basename($document->object_key) }}</p>
                             <p class="mt-2 break-words text-xs leading-5 text-muted">{{ number_format((int) $document->byte_size, 0, ',', '.') }} byte · {{ $document->mime }}</p>
-                            <p class="mt-1 text-xs text-muted">Pemeriksaan: {{ match ($document->scan_status) { 'clean' => 'Lolos', 'pending' => 'Menunggu', 'infected' => 'Terdeteksi ancaman', 'failed' => 'Gagal', default => $document->scan_status } }}</p>
+                            <p class="mt-1 text-xs text-muted">Status berkas: {{ match ($document->scan_status) { 'clean' => 'Tersedia (validasi tipe PDF; bukan pemindaian malware)', 'pending' => 'Menunggu pemeriksaan; unduhan belum tersedia', 'infected' => 'Terdeteksi ancaman; unduhan diblokir', 'failed' => 'Pemeriksaan gagal; unduhan belum tersedia', default => 'Unduhan belum tersedia' } }}</p>
                         </div>
-                        <x-button :href="route('staff.documents', [$application, $document->id])" :aria-label="'Unduh ' . $document->label">Unduh dokumen</x-button>
+                        @if ($document->scan_status === 'clean')
+                            <x-button :href="route('staff.documents', [$application, $document->id])" :aria-label="'Unduh ' . $document->label">Unduh dokumen</x-button>
+                        @endif
                     </li>
                 @empty
                     <li class="text-sm leading-6 text-muted">Tidak ada dokumen pada pengiriman ini.</li>

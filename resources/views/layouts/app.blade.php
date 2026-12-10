@@ -1,30 +1,28 @@
 @php
     $authUser = auth('web')->user();
     $isStaff = $authUser?->isStaff() ?? false;
-    $roleLabel = $isStaff
-        ? ($authUser->hasRole('admin') ? 'Admin / HR' : ($authUser->hasRole('sm') ? 'Senior Manager' : 'Manager'))
-        : 'Kandidat';
+    $isAdminNav = $isStaff && $authUser->hasRole('admin');
+    $roleLabels = [];
+    foreach (['admin' => 'Admin / HR', 'manager' => 'Manager', 'sm' => 'Senior Manager'] as $role => $label) {
+        if ($isStaff && $authUser->hasRole($role)) $roleLabels[] = $label;
+    }
+    $roleLabel = $isStaff ? implode(' · ', $roleLabels) : 'Pelamar';
     $navGroups = [];
     if ($authUser && $isStaff) {
-        $queueLabel = $authUser->hasRole('admin') ? 'Antrean lamaran' : 'Tugas penilaian';
         $staffItems = [
+            ['route' => 'dashboard', 'label' => 'Penugasan saya', 'icon' => 'users', 'active' => request()->routeIs('dashboard')],
             ['route' => 'staff.dashboard', 'label' => 'Panel staf', 'icon' => 'monitor', 'active' => request()->routeIs('staff.dashboard')],
-            ['route' => 'staff.index', 'label' => $queueLabel, 'icon' => 'inbox', 'active' => request()->routeIs('staff.index', 'staff.show')],
+            ['route' => 'staff.index', 'label' => $isAdminNav ? 'Antrean lamaran' : 'Tugas penilaian', 'icon' => 'inbox', 'active' => request()->routeIs('staff.index', 'staff.show')],
         ];
-        if ($authUser->hasRole('admin')) {
-            $staffItems[] = ['route' => 'staff.users.index', 'label' => 'Pengguna staf', 'icon' => 'users', 'active' => request()->routeIs('staff.users.*')];
-        }
-        $navGroups[] = ['label' => 'Ruang kerja', 'items' => $staffItems];
+        if ($isAdminNav) $staffItems[] = ['route' => 'staff.users.index', 'label' => 'Pengguna staf', 'icon' => 'users', 'active' => request()->routeIs('staff.users.*')];
+        $navGroups[] = ['label' => 'Seleksi magang', 'items' => $staffItems];
     } elseif ($authUser) {
-        $navGroups[] = [
-            'label' => 'Ruang kerja',
-            'items' => [
-                ['route' => 'applications.index', 'label' => 'Lamaran saya', 'icon' => 'file-text', 'active' => request()->routeIs('applications.*', 'apply.create')],
-                ['route' => 'home', 'label' => 'Cari lowongan', 'icon' => 'monitor', 'active' => request()->routeIs('home', 'vacancies.show')],
-            ],
-        ];
+        $navGroups[] = ['label' => 'Ruang pelamar', 'items' => [
+            ['route' => 'dashboard', 'label' => 'Ringkasan', 'icon' => 'monitor', 'active' => request()->routeIs('dashboard')],
+            ['route' => 'applications.index', 'label' => 'Lamaran saya', 'icon' => 'file-text', 'active' => request()->routeIs('applications.*', 'apply.create')],
+            ['route' => 'home', 'label' => 'Cari lowongan', 'icon' => 'inbox', 'active' => request()->routeIs('home', 'vacancies.show')],
+        ]];
     }
-    $initial = $authUser?->name ? strtoupper(substr(trim($authUser->name), 0, 1)) : '?';
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -36,80 +34,42 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen antialiased">
-    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-paper focus:px-4 focus:py-3">
-        Lewati ke konten utama
-    </a>
-
+    <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-paper focus:px-4 focus:py-3">Lewati ke konten utama</a>
     <div class="flex min-h-screen">
-        {{-- Sidebar --}}
-        <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-paper md:flex">
-            <div class="flex h-16 shrink-0 items-center gap-2.5 border-b border-line px-5">
-                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-[13px] font-bold leading-none text-white" aria-hidden="true">IN</span>
-                <span class="truncate text-[15px] font-bold text-ink">Ruang Magang</span>
-            </div>
-
-            <nav aria-label="Navigasi utama" class="flex-1 overflow-y-auto px-3 py-6">
-                @foreach ($navGroups as $group)
-                    <p class="sidebar-label">{{ $group['label'] }}</p>
-                    <div class="mt-1 space-y-1">
-                        @foreach ($group['items'] as $item)
-                            <a href="{{ route($item['route']) }}"
-                               @class(['sidebar-link', 'sidebar-link-active' => $item['active']])
-                               @if ($item['active']) aria-current="page" @endif>
-                                <x-icon :name="$item['icon']" :size="20" />
-                                {{ $item['label'] }}
-                            </a>
-                        @endforeach
-                    </div>
-                @endforeach
-            </nav>
-
-            <div class="flex shrink-0 items-center gap-3 border-t border-line p-4">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary-hover" aria-hidden="true">{{ $initial }}</span>
-                <span class="min-w-0">
-                    <span class="block truncate text-sm font-semibold leading-tight text-ink">{{ $authUser?->name }}</span>
-                    <span class="block truncate text-xs leading-tight text-muted">{{ $roleLabel }}</span>
-                </span>
+        <aside class="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-line bg-paper md:flex">
+            <a href="{{ route('dashboard') }}" class="workspace-brand flex h-16 shrink-0 items-center gap-3 border-b border-line px-5">
+                <span class="border-l-4 border-primary pl-2 text-lg font-bold tracking-tight text-primary">INKA</span>
+                <span class="text-sm font-semibold leading-tight">Ruang<br>Magang</span>
+            </a>
+            <nav aria-label="Navigasi utama" class="flex-1 overflow-y-auto px-3 py-5">@include('layouts.partials.workspace-nav')</nav>
+            <div class="border-t border-line p-4">
+                <p class="break-words text-sm font-semibold">{{ $authUser?->name }}</p>
+                <p class="mt-1 text-xs leading-5 text-muted">{{ $roleLabel }}</p>
             </div>
         </aside>
-
         <div class="flex min-w-0 flex-1 flex-col">
-            {{-- Top bar: akun + keluar (merek pindah ke sidebar; tampil di bar ini hanya pada layar kecil) --}}
-            <header class="sticky top-0 z-10 border-b border-line bg-paper">
-                <div class="flex h-14 items-center gap-4 px-4 sm:px-6">
-                    <a href="{{ route($isStaff ? 'staff.index' : 'applications.index') }}" class="flex min-w-0 items-center gap-2.5 no-underline md:hidden">
-                        <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-[13px] font-bold leading-none text-white" aria-hidden="true">IN</span>
-                        <span class="truncate text-[15px] font-bold text-ink">Ruang Magang</span>
-                    </a>
-
-                    <div class="ml-auto flex items-center gap-4">
-                        <span class="hidden text-sm text-muted sm:inline">{{ $authUser?->email }}</span>
-                        <span class="hidden h-5 w-px bg-line sm:block" aria-hidden="true"></span>
-                        <form action="{{ route('logout') }}" method="POST">
-                            @csrf
-                            <button type="submit" class="text-sm font-semibold text-primary hover:text-primary-hover">Keluar</button>
-                        </form>
-                    </div>
+            <header class="border-b border-line bg-paper">
+                <div class="flex min-h-16 flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
+                    <a href="{{ route('dashboard') }}" class="text-sm font-semibold md:hidden"><span class="mr-2 font-bold text-primary">INKA</span>Ruang Magang</a>
+                    <p class="hidden text-xs font-semibold uppercase tracking-wider text-muted md:block">Portal magang · {{ $roleLabel }}</p>
+                    <form action="{{ route('logout') }}" method="POST">@csrf<button type="submit" class="min-h-11 px-2 text-sm font-semibold text-primary hover:text-primary-hover">Keluar</button></form>
                 </div>
+                <details id="workspace-menu" class="border-t border-line md:hidden">
+                    <summary class="cursor-pointer px-4 py-3 text-sm font-semibold">Menu ruang kerja <span class="ml-2 font-normal text-muted">{{ $roleLabel }}</span></summary>
+                    <nav aria-label="Navigasi mobile" class="px-3 pb-2 pt-3">@include('layouts.partials.workspace-nav')</nav>
+                </details>
             </header>
-
-            <main id="main" tabindex="-1" class="flex-1 bg-surface">
-                {{-- Header halaman (sapaan + judul + aksi) --}}
-                <div class="mx-auto max-w-content px-4 pb-6 pt-8 sm:px-6">
+            <main id="main" tabindex="-1" class="min-w-0 flex-1 bg-surface">
+                <div class="mx-auto max-w-content px-4 pb-5 pt-6 sm:px-6">
                     <div class="flex flex-wrap items-end justify-between gap-4">
                         <div class="min-w-0">
-                            <p class="text-sm font-medium text-muted">Halo, {{ $authUser?->name }} · {{ $roleLabel }}</p>
-                            <h1 class="mt-1 text-2xl font-semibold leading-tight text-ink md:text-3xl">@yield('title', 'Ruang Magang')</h1>
-                            @hasSection('subtitle')
-                                <p class="mt-2 max-w-prose text-sm leading-6 text-muted">@yield('subtitle')</p>
-                            @endif
+                            <p class="break-words text-sm text-muted">{{ $authUser?->name }} · {{ $roleLabel }}</p>
+                            <h1 class="mt-1 text-2xl font-semibold leading-tight text-ink">@yield('title', 'Ruang Magang')</h1>
+                            @hasSection('subtitle')<p class="mt-2 max-w-prose text-sm leading-6 text-muted">@yield('subtitle')</p>@endif
                         </div>
-                        @hasSection('actions')
-                            <div class="flex flex-wrap items-center gap-3">@yield('actions')</div>
-                        @endif
+                        @hasSection('actions')<div class="flex flex-wrap items-center gap-3">@yield('actions')</div>@endif
                     </div>
                 </div>
-
                 @yield('content')
             </main>
         </div>

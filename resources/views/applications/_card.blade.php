@@ -8,14 +8,14 @@
         'needs_revision' => 'Ada dokumen yang perlu diperbaiki.',
         'draft' => 'Draf belum dikirim.',
         'withdrawn' => 'Ditarik; tidak dapat dibuka kembali.',
-        'decided' => 'Pengumuman tersedia di detail lamaran.',
+        'decided' => 'Periksa detail lamaran untuk status pengumuman. Hasil hanya tampil setelah dipublikasikan.',
         default => 'Tidak ada tindakan yang diperlukan.',
     };
 @endphp
 
-<article class="card p-6">
+<article class="card min-w-0 p-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <span class="text-xs text-muted">{{ $code }}</span>
+        <span class="break-all text-xs text-muted">{{ $code }}</span>
         @if ($application->stage === 'submitted')
             <span class="tag bg-primary text-white">{{ $statusLabel }}</span>
         @elseif ($application->stage === 'needs_revision')
@@ -24,7 +24,7 @@
             <x-tag variant="neutral">{{ $statusLabel }}</x-tag>
         @endif
     </div>
-    <h3 class="mt-3 text-lg font-semibold text-ink">{{ $application->position_title }}</h3>
+    <h3 class="mt-2 break-words text-lg font-semibold text-ink">{{ $application->position_title }}</h3>
     <p class="mt-1 text-sm text-muted">{{ $application->unit_name }} · {{ $application->period_title }}</p>
     <div class="mt-5 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
         <span class="text-sm text-muted">{{ $note }}</span>

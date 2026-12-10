@@ -14,7 +14,7 @@
     <nav aria-label="Filter tahap lamaran" class="mt-6 border-b border-line">
         <div class="flex flex-wrap gap-6">
             <a href="{{ route('staff.index') }}" class="tab {{ ! $stage ? 'tab-active' : '' }}" @if (! $stage) aria-current="page" @endif>Semua tahap</a>
-            @foreach ($stageLabels as $code => $label)
+            @foreach (array_filter($stageLabels, fn ($code) => ! $isAdmin || in_array($code, ['submitted', 'decided']), ARRAY_FILTER_USE_KEY) as $code => $label)
                 <a href="{{ route('staff.index', ['stage' => $code]) }}" class="tab {{ $stage === $code ? 'tab-active' : '' }}" @if ($stage === $code) aria-current="page" @endif>{{ $label }}</a>
             @endforeach
         </div>
@@ -27,13 +27,14 @@
             @if ($stage)<x-button :href="route('staff.index')" class="mt-5">Lihat semua tahap</x-button>@endif
         </section>
     @else
-        <div class="card mt-8 max-w-full overflow-x-auto" role="region" aria-label="Daftar lamaran staf" tabindex="0">
-            <table class="w-full min-w-[840px] text-left text-sm">
+        <p class="mt-5 text-sm text-muted">{{ number_format($applications->total(), 0, ',', '.') }} lamaran dalam antrean{{ $stage ? ' pada tahap terpilih' : '' }}.</p>
+        <div class="card mt-3 max-w-full overflow-x-auto" role="region" aria-label="Daftar lamaran staf" tabindex="0">
+            <table class="staff-table w-full text-left text-sm">
                 <caption class="sr-only">Pelamar, posisi, tahap, dan tindakan untuk setiap lamaran.</caption>
                 <thead class="border-b border-line bg-surface">
                     <tr>
                         <th scope="col" class="px-5 py-4 font-semibold">Kandidat</th>
-                        <th scope="col" class="px-5 py-4 font-semibold">Posisi &amp; periode</th>
+                        <th scope="col" class="px-5 py-4 font-semibold">Posisi &amp; unit</th>
                         <th scope="col" class="px-5 py-4 font-semibold">Tahap saat ini</th>
                         <th scope="col" class="px-5 py-4 font-semibold">Tindakan</th>
                     </tr>
@@ -60,15 +61,15 @@
                                     </span>
                                 </div>
                             </th>
-                            <td class="max-w-xs px-5 py-5 align-top">
+                            <td data-label="Posisi & unit" class="max-w-xs px-5 py-5 align-top">
                                 <span class="block break-words font-semibold text-ink">{{ $application->vacancy?->position?->title ?? 'Posisi tidak tersedia' }}</span>
                                 <span class="mt-1 block break-words text-muted">{{ $application->vacancy?->orgUnit?->name ?? 'Unit tidak tersedia' }}</span>
                                 @if ($application->public_reference)
                                     <span class="mt-2 block break-all text-xs text-muted">{{ $application->public_reference }}</span>
                                 @endif
                             </td>
-                            <td class="px-5 py-5 align-top">@include('staff._stage')</td>
-                            <td class="min-w-56 px-5 py-5 align-top">
+                            <td data-label="Tahap saat ini" class="px-5 py-5 align-top">@include('staff._stage')</td>
+                            <td data-label="Tindakan" class="min-w-56 px-5 py-5 align-top">
                                 <x-button :href="route('staff.show', $application)" :aria-label="'Tinjau detail lamaran ' . $application->public_reference">Tinjau</x-button>
                                 @if ($isAdmin && $application->stage === 'submitted')
                                     <details class="mt-4" @if ((string) old('_application_id') === (string) $application->id) open @endif>

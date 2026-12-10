@@ -53,6 +53,11 @@
                 <p class="mt-3 text-sm leading-6">{{ $decision->public_message }}</p>
                 <p class="mt-3 text-xs text-muted">Diumumkan {{ \Illuminate\Support\Carbon::parse($decision->published_at)->locale('id')->translatedFormat('d M Y, H:i') }}</p>
             </div>
+        @elseif ($application->stage === 'decided')
+            <div class="card mt-5 border-l-4 border-l-primary p-5" role="status">
+                <h2 class="font-semibold">Menunggu pengumuman</h2>
+                <p class="mt-2 text-sm leading-6 text-muted">Keputusan belum dipublikasikan. Hasil akan ditampilkan di halaman ini setelah admin mengumumkannya.</p>
+            </div>
         @endif
         <dl class="mt-6 grid gap-4 border-y border-line py-5 text-sm sm:grid-cols-2">
             <div>
