@@ -19,10 +19,10 @@ class ApplyController extends Controller
 
     private const WITHDRAWABLE_STAGES = ['draft', 'submitted', 'needs_revision', 'administrative_review'];
 
-    public function create(Request $request, string $slug)
+    public function start(Request $request, string $slug)
     {
         $profile = $this->profile($request);
-        $application = DB::transaction(function () use ($profile, $slug, $request) {
+        DB::transaction(function () use ($profile, $slug, $request) {
             // Serialize creation for this profile before checking the unique profile/vacancy pair.
             $profile->newQuery()->whereKey($profile->id)->lockForUpdate()->firstOrFail();
             $vacancy = Vacancy::where('slug', $slug)->lockForUpdate()->firstOrFail();
@@ -46,11 +46,23 @@ class ApplyController extends Controller
                 DB::table('recruitment.application_drafts')->insert([
                     'application_id' => $id, 'payload' => '{}', 'lock_version' => 0,
                 ]);
-                $application = DB::table('recruitment.applications')->find($id);
             }
-
-            return $application;
         });
+
+        return redirect()->route('apply.create', $slug);
+    }
+
+    public function create(Request $request, string $slug)
+    {
+        $profile = $this->profile($request);
+        $vacancy = Vacancy::where('slug', $slug)->firstOrFail();
+        $this->openVacancy($vacancy->id);
+        $application = DB::table('recruitment.applications')
+            ->where('applicant_profile_id', $profile->id)->where('vacancy_id', $vacancy->id)->first();
+        if (! $application) {
+            return redirect()->route('vacancies.show', $slug);
+        }
+        $this->assertEditable($application);
         $vacancy = Vacancy::with(['position', 'orgUnit', 'period', 'documentRequirements.documentType'])
             ->findOrFail($application->vacancy_id);
         $draft = DB::table('recruitment.application_drafts')->where('application_id', $application->id)->first();
@@ -78,6 +90,7 @@ class ApplyController extends Controller
             ->join('recruitment.recruitment_periods as rp', 'rp.id', '=', 'v.period_id')
             ->where('a.applicant_profile_id', $profile->id)
             ->select('a.*', 'v.slug', 'p.title as position_title', 'u.name as unit_name', 'rp.title as period_title')
+            ->selectRaw('EXISTS (SELECT 1 FROM recruitment.application_publications pub WHERE pub.application_id = a.id) AS has_published_decision')
             ->orderByDesc('a.updated_at')->orderByDesc('a.id')->paginate(15)->withQueryString();
 
         return view('applications.index', [

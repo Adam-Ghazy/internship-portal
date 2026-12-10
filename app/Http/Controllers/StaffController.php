@@ -25,23 +25,17 @@ class StaffController extends Controller
     public function dashboard(Request $request)
     {
         $isAdmin = $this->isAdmin($request);
-        $counts = $this->visibleApplications($request)->whereIn('stage', array_keys(self::STAGES))
+        $labels = $this->actionableStageLabels($request, $isAdmin);
+        $counts = $this->actionableApplications($request, $isAdmin)
             ->selectRaw('stage, count(*) as total')->groupBy('stage')->pluck('total', 'stage');
 
-        return view('staff.dashboard', ['counts' => $counts, 'stageLabels' => self::STAGES, 'isAdmin' => $isAdmin]);
+        return view('staff.dashboard', ['counts' => $counts, 'stageLabels' => $labels, 'isAdmin' => $isAdmin]);
     }
 
     public function index(Request $request)
     {
         $isAdmin = $this->isAdmin($request);
-        $query = $this->visibleApplications($request);
-        if ($isAdmin) {
-            $query->whereIn('stage', ['submitted', 'decided']);
-        } else {
-            $query->whereHas('reviews', function (Builder $review) use ($request) {
-                $this->pendingForActor($review, $request);
-            });
-        }
+        $query = $this->actionableApplications($request, $isAdmin);
         $data = $request->validate(['stage' => ['nullable', Rule::in(array_keys(self::STAGES))]]);
         $stage = $data['stage'] ?? null;
         if ($stage) {
@@ -54,7 +48,7 @@ class StaffController extends Controller
                 ->with('user')->get()->groupBy('org_unit_id')
             : collect();
 
-        return view('staff.index', compact('applications', 'assignments', 'isAdmin', 'stage') + ['stageLabels' => self::STAGES]);
+        return view('staff.index', compact('applications', 'assignments', 'isAdmin', 'stage') + ['stageLabels' => $this->actionableStageLabels($request, $isAdmin)]);
     }
 
     public function show(Request $request, int $application)
@@ -188,6 +182,35 @@ class StaffController extends Controller
         abort_unless(Storage::disk($file->disk)->exists($file->object_key), 404);
 
         return Storage::disk($file->disk)->download($file->object_key, basename($file->object_key), ['X-Content-Type-Options' => 'nosniff']);
+    }
+
+    private function actionableApplications(Request $request, bool $isAdmin): Builder
+    {
+        return $this->visibleApplications($request)->where(function (Builder $query) use ($request, $isAdmin) {
+            if ($isAdmin) {
+                $query->where('stage', 'submitted')->orWhere(function (Builder $decided) {
+                    $decided->where('stage', 'decided')->whereNotExists(function ($publication) {
+                        $publication->selectRaw('1')->from('recruitment.application_publications as p')
+                            ->whereColumn('p.application_id', 'recruitment.applications.id');
+                    });
+                });
+            }
+            $query->orWhereHas('reviews', fn (Builder $review) => $this->pendingForActor($review, $request));
+        });
+    }
+
+    private function actionableStageLabels(Request $request, bool $isAdmin): array
+    {
+        $roles = $request->user()->activeStaffAssignments()->pluck('role_code')->all();
+        $labels = self::STAGES;
+        $labels['decided'] = 'Siap diumumkan';
+
+        return array_filter($labels, fn ($label, $stage) => match ($stage) {
+            'submitted', 'decided' => $isAdmin,
+            'manager_review' => in_array('manager', $roles, true),
+            'sm_review' => in_array('sm', $roles, true),
+            default => false,
+        }, ARRAY_FILTER_USE_BOTH);
     }
 
     private function isAdmin(Request $request): bool

@@ -71,7 +71,14 @@
                 </div>
             </dl>
             @if (! $vacancy->isClosed())
-                <x-button :href="route('apply.create', $vacancy->slug)" variant="primary" full class="mt-6">Lamar posisi ini</x-button>
+                @auth
+                    <form method="POST" action="{{ route('apply.start', $vacancy->slug) }}" class="mt-6">
+                        @csrf
+                        <x-button type="submit" variant="primary" full>Lamar posisi ini</x-button>
+                    </form>
+                @else
+                    <x-button :href="route('apply.create', $vacancy->slug)" variant="primary" full class="mt-6">Lamar posisi ini</x-button>
+                @endauth
             @else
                 <p class="mt-6 text-sm leading-6 text-muted">Periode pendaftaran sudah berakhir. Silakan lihat posisi lain di katalog.</p>
             @endif

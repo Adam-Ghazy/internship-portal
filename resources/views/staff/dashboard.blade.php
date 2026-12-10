@@ -16,8 +16,8 @@
     @include('staff._notices')
 
     <section class="mt-8" aria-labelledby="stages-heading">
-        <h2 id="stages-heading" class="text-xl font-semibold text-ink">Lamaran per tahap</h2>
-        <p class="mt-2 text-sm leading-6 text-muted">Jumlah berikut hanya mencakup lamaran yang dapat Anda akses.</p>
+        <h2 id="stages-heading" class="text-xl font-semibold text-ink">Lamaran yang perlu ditindaklanjuti</h2>
+        <p class="mt-2 text-sm leading-6 text-muted">Jumlah sesuai kotak masuk dan penugasan aktif Anda.</p>
         <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             @foreach ($stageLabels as $code => $label)
                 <a href="{{ route('staff.index', ['stage' => $code]) }}" class="card flex flex-col gap-3 p-5 transition-colors hover:border-primary">

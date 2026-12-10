@@ -8,7 +8,7 @@
         'needs_revision' => 'Ada dokumen yang perlu diperbaiki.',
         'draft' => 'Draf belum dikirim.',
         'withdrawn' => 'Ditarik; tidak dapat dibuka kembali.',
-        'decided' => 'Pengumuman tersedia di detail lamaran.',
+        'decided' => $application->has_published_decision ? 'Pengumuman tersedia di detail lamaran.' : 'Menunggu pengumuman keputusan.',
         default => 'Tidak ada tindakan yang diperlukan.',
     };
 @endphp

@@ -27,7 +27,8 @@ class DashboardController extends Controller
                 ->join('recruitment.org_units as u', 'u.id', '=', 'v.org_unit_id')
                 ->join('recruitment.recruitment_periods as rp', 'rp.id', '=', 'v.period_id')
                 ->where('a.applicant_profile_id', $profile->id)
-                ->select('a.*', 'v.slug', 'p.title as position_title', 'u.name as unit_name', 'rp.title as period_title');
+                ->select('a.*', 'v.slug', 'p.title as position_title', 'u.name as unit_name', 'rp.title as period_title')
+                ->selectRaw('EXISTS (SELECT 1 FROM recruitment.application_publications pub WHERE pub.application_id = a.id) AS has_published_decision');
 
             $applicationCount = (clone $applicationQuery)->count();
             $applications = $applicationQuery->orderByDesc('a.updated_at')->orderByDesc('a.id')->limit(5)->get();

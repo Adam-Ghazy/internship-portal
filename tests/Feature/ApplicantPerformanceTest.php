@@ -20,10 +20,34 @@ class ApplicantPerformanceTest extends TestCase
         $this->seed(PortalSeeder::class);
         $user = RecruitmentUser::where('email', 'bagas@inka.test')->firstOrFail();
         $vacancy = DB::table('recruitment.vacancies')->where('status', 'published')->first();
-        $this->actingAs($user)->get(route('apply.create', $vacancy->slug))->assertOk();
+        $this->actingAs($user)->post(route('apply.start', $vacancy->slug))->assertRedirect(route('apply.create', $vacancy->slug));
+        $this->get(route('apply.create', $vacancy->slug))->assertOk();
         $application = DB::table('recruitment.applications')->where('applicant_user_id', $user->id)->first();
 
         return [$user, $application];
+    }
+
+    public function test_get_apply_does_not_create_a_draft(): void
+    {
+        $this->seed(PortalSeeder::class);
+        $user = RecruitmentUser::where('email', 'bagas@inka.test')->firstOrFail();
+        $vacancy = DB::table('recruitment.vacancies')->where('status', 'published')->first();
+        $this->actingAs($user)->get(route('apply.create', $vacancy->slug))->assertRedirect(route('vacancies.show', $vacancy->slug));
+        $this->assertFalse(DB::table('recruitment.applications')->where('applicant_user_id', $user->id)->exists());
+    }
+
+    public function test_apply_form_starts_one_draft_and_get_only_reads_it(): void
+    {
+        $this->seed(PortalSeeder::class);
+        $user = RecruitmentUser::where('email', 'bagas@inka.test')->firstOrFail();
+        $vacancy = DB::table('recruitment.vacancies')->where('status', 'published')->first();
+        $url = route('apply.start', $vacancy->slug);
+        $this->actingAs($user)->get(route('vacancies.show', $vacancy->slug))
+            ->assertOk()->assertSee('action="'.$url.'"', false)->assertSee('method="POST"', false);
+        $this->post($url)->assertRedirect(route('apply.create', $vacancy->slug));
+        $this->get(route('apply.create', $vacancy->slug))->assertOk();
+        $this->post($url)->assertRedirect(route('apply.create', $vacancy->slug));
+        $this->assertSame(1, DB::table('recruitment.applications')->where('applicant_user_id', $user->id)->count());
     }
 
     public function test_orphan_cleanup_defaults_to_dry_run_and_preserves_referenced_files(): void

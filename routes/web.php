@@ -19,6 +19,7 @@ Route::get('/', [VacancyController::class, 'index'])->name('home');
 Route::get('/posisi/{slug}', [VacancyController::class, 'show'])->name('vacancies.show');
 
 Route::middleware('auth:web')->group(function (): void {
+    Route::post('/posisi/{slug}/lamar', [ApplyController::class, 'start'])->name('apply.start');
     Route::get('/posisi/{slug}/lamar', [ApplyController::class, 'create'])->name('apply.create');
     Route::get('/lamaran', [ApplyController::class, 'index'])->name('applications.index');
     Route::get('/lamaran/{application}', [ApplyController::class, 'show'])->whereNumber('application')->name('applications.show');

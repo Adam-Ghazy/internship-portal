@@ -112,6 +112,44 @@ class StaffWorkflowTest extends TestCase
         $this->get(route('staff.index'))->assertOk()->assertDontSee('STAFF-WORKFLOW-TEST');
     }
 
+    public function test_admin_with_reviewer_assignment_sees_own_pending_review_in_inbox_and_counts(): void
+    {
+        DB::table('recruitment.staff_assignments')->insert([
+            'user_id' => $this->manager->id, 'role_code' => 'admin', 'org_unit_id' => null, 'valid_from' => now()->subDay(),
+        ]);
+        $dashboard = $this->asStaff($this->manager)->get(route('staff.dashboard'))->assertOk();
+        $list = $this->get(route('staff.index', ['stage' => 'manager_review']))->assertOk();
+        $this->assertSame(1, (int) $dashboard->viewData('counts')['manager_review']);
+        $this->assertSame(1, $list->viewData('applications')->total());
+        $list->assertSee('STAFF-WORKFLOW-TEST');
+    }
+
+    public function test_each_dashboard_stage_count_matches_filtered_inbox_for_each_role(): void
+    {
+        foreach ([$this->admin, $this->manager, $this->sm] as $actor) {
+            $dashboard = $this->asStaff($actor)->get(route('staff.dashboard'))->assertOk();
+            foreach ($dashboard->viewData('stageLabels') as $stage => $label) {
+                $list = $this->get(route('staff.index', ['stage' => $stage]))->assertOk();
+                $this->assertSame((int) ($dashboard->viewData('counts')[$stage] ?? 0), $list->viewData('applications')->total());
+            }
+        }
+    }
+
+    public function test_decision_cards_and_admin_queue_reflect_publication(): void
+    {
+        $this->submitReviewForm($this->manager, 'recommended', 'Rekomendasi berdasarkan dokumen.');
+        $this->submitReviewForm($this->sm, 'accepted', 'Persyaratan penerimaan terpenuhi.');
+        $applicant = RecruitmentUser::where('email', 'bagas@inka.test')->firstOrFail();
+        $this->asStaff($applicant)->get(route('applications.index'))->assertOk()
+            ->assertDontSee('Pengumuman tersedia di detail lamaran.');
+        $this->asStaff($this->admin)->get(route('staff.index', ['stage' => 'decided']))
+            ->assertOk()->assertSee('STAFF-WORKFLOW-TEST');
+        $this->post(route('staff.publish', $this->application), ['message' => 'Selamat, Anda diterima untuk magang.'])->assertSessionHasNoErrors();
+        $this->get(route('staff.index', ['stage' => 'decided']))->assertOk()->assertDontSee('STAFF-WORKFLOW-TEST');
+        $this->asStaff($applicant)->get(route('applications.index'))->assertOk()
+            ->assertSee('Pengumuman tersedia di detail lamaran.');
+    }
+
     public function test_histories_have_independent_bounded_pages(): void
     {
         for ($i = 0; $i < 26; $i++) {
