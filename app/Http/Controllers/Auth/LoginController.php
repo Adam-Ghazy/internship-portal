@@ -51,7 +51,9 @@ class LoginController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return back()->withErrors(['login' => 'Akun tidak aktif. Hubungi administrator.'])->onlyInput('login', 'remember');
+            return redirect()->route('login')
+                ->withErrors(['login' => 'Akun tidak aktif. Hubungi administrator.'])
+                ->onlyInput('login', 'remember');
         }
 
         $request->session()->regenerate();
