@@ -53,6 +53,21 @@ class Vacancy extends Model
 
     public function isClosed(): bool
     {
-        return $this->period->closes_at->isPast();
+        return $this->status !== 'published' || ($this->period?->closes_at?->isPast() ?? true);
+    }
+
+    public function isUpcoming(): bool
+    {
+        return $this->status === 'published' && ($this->period?->opens_at?->isFuture() ?? false);
+    }
+
+    public function iconName(): string
+    {
+        return match ($this->orgUnit?->code) {
+            'IT' => 'monitor',
+            'ENG' => 'train',
+            'FIN' => 'calendar',
+            default => 'briefcase',
+        };
     }
 }

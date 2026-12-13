@@ -3,84 +3,156 @@
 @section('title', 'Posisi magang')
 
 @section('content')
-{{-- Hero publik: permukaan Decide/Learn, bukan dashboard admin. --}}
-<section aria-label="Program magang" class="border-b-8 border-primary-accent bg-primary text-white">
-    <div class="mx-auto grid max-w-content gap-10 px-6 py-16 lg:grid-cols-2 lg:items-center lg:px-12 lg:py-0 lg:min-h-[486px]">
-        <div class="py-6 lg:py-14">
-            <p class="mb-6 flex items-center gap-2.5 text-[13px]">
-                <span class="h-[7px] w-[7px] rounded-full bg-white" aria-hidden="true"></span>
-                Ruang magang INKA
-            </p>
-            <h1 class="max-w-xl text-[clamp(40px,4.35vw,62px)] font-semibold leading-[1.06]">
-                Awali langkahmu.<br>Magang di INKA.
-            </h1>
-            <p class="mt-6 max-w-md text-base leading-7 text-white/80">
-                Belajar langsung di balik karya perkeretaapian Indonesia. Temukan peranmu,
-                bangun keahlian, dan mulai perjalanan profesionalmu.
-            </p>
-            <div class="mt-8 flex flex-wrap items-center gap-6">
-                <a href="#posisi" class="btn btn-primary">
-                    Temukan peluang magang
-                </a>
-                <span class="text-xs leading-5 text-white/80">Untuk mahasiswa<br>D3, D4, dan S1</span>
-            </div>
-        </div>
+{{-- Hero publik: editorial industri yang tenang dan proporsional --}}
+<section aria-label="Program magang" class="border-b border-line bg-paper">
+    <div class="mx-auto max-w-content px-5 py-9 sm:px-6 sm:py-12 lg:px-8 lg:py-14">
+        <div class="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
+            <div class="lg:col-span-5">
+                <p class="flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.09em] text-primary">
+                    <span class="h-[1.5px] w-5 bg-primary" aria-hidden="true"></span>
+                    Program Magang PT INKA (Persero)
+                </p>
 
-        <div class="relative hidden overflow-hidden rounded-[14px_14px_48px_14px] bg-primary-accent lg:block lg:h-[380px]" aria-hidden="true">
-            {{-- Placeholder visual kereta; ganti dengan aset foto resmi saat tersedia. --}}
-            <div class="absolute inset-0 bg-gradient-to-br from-[#ff2b33] via-primary-accent to-[#a60007]"></div>
-            <div class="absolute bottom-6 left-6 max-w-[310px] rounded-card bg-white/95 p-4 text-ink">
-                <p class="text-[13px] font-semibold">Di balik setiap perjalanan kereta</p>
-                <p class="mt-1 text-[11px] text-muted">Ada tim yang merancang, membangun, dan merawatnya.</p>
+                <h1 class="mt-3.5 text-[clamp(28px,2.7vw,38px)] font-semibold leading-[1.15] tracking-[-0.02em] text-ink">
+                    Magang langsung di industri perkeretaapian Indonesia.
+                </h1>
+
+                <p class="mt-4 max-w-md text-[15px] leading-relaxed text-muted">
+                    Terlibat dalam perancangan sarana, rekayasa, teknologi informasi, dan operasional
+                    bersama tim PT INKA (Persero) di Madiun.
+                </p>
+
+                <div class="mt-6 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                    <x-button href="#posisi" variant="primary" size="lg" class="w-full sm:w-auto">
+                        Lihat posisi dibuka
+                        <x-icon name="arrow-right" :size="16" />
+                    </x-button>
+                    @auth('web')
+                        <x-button :href="auth('web')->user()->isStaff() ? route('staff.dashboard') : route('dashboard')" size="lg" class="w-full sm:w-auto">
+                            Buka dashboard
+                        </x-button>
+                    @else
+                        <x-button :href="route('register')" size="lg" class="w-full sm:w-auto">
+                            Daftar akun pelamar
+                        </x-button>
+                    @endauth
+                </div>
+
+                <dl class="mt-8 grid grid-cols-3 gap-4 border-t border-line pt-5">
+                    <div>
+                        <dt class="text-xs text-muted">Dibuka</dt>
+                        <dd class="mt-1 text-base font-semibold tabular-nums text-ink">{{ number_format($openVacanciesCount, 0, ',', '.') }} posisi</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-muted">Kuota aktif</dt>
+                        <dd class="mt-1 text-base font-semibold tabular-nums text-ink">{{ number_format($totalQuota, 0, ',', '.') }} peserta</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-muted">Unit membuka</dt>
+                        <dd class="mt-1 text-base font-semibold tabular-nums text-ink">{{ number_format($activeUnitsCount, 0, ',', '.') }} unit</dd>
+                    </div>
+                </dl>
             </div>
+
+            <figure class="lg:col-span-7">
+                <div class="overflow-hidden rounded-card border border-line bg-surface">
+                    <img
+                        src="{{ asset('images/hero-inka-train.svg') }}"
+                        alt="Ilustrasi teknis sarana kereta penumpang modern PT INKA (Persero) di jalur uji Madiun"
+                        width="960"
+                        height="560"
+                        class="block h-auto w-full"
+                        decoding="async"
+                    >
+                </div>
+                <figcaption class="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
+                    <span>Sarana kereta penumpang modern · Unit Pengujian Madiun</span>
+                    <span class="font-medium tabular-nums text-ink/70">Lebar sepur 1067 mm</span>
+                </figcaption>
+            </figure>
         </div>
     </div>
 </section>
 
-{{-- Katalog posisi: grid kartu dua kolom, bukan baris daftar. --}}
-<div id="posisi" class="mx-auto max-w-content px-6 py-12 lg:px-12">
-    <div class="mb-8">
-        <h2 class="text-[29px] font-semibold">Posisi yang dibuka</h2>
-        <p class="mt-2 text-sm text-muted">{{ $vacancies->count() }} posisi · lihat periode pendaftaran pada setiap posisi</p>
+{{-- Katalog posisi --}}
+<div id="posisi" class="mx-auto max-w-content px-5 py-10 sm:px-6 lg:px-8 lg:py-12">
+    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div>
+            <h2 class="text-xl font-semibold tracking-tight text-ink sm:text-2xl">Posisi yang dibuka</h2>
+            <p class="mt-1 text-sm text-muted">
+                @if ($totalPublishedCount > $vacancies->count())
+                    Menampilkan {{ $vacancies->count() }} dari {{ number_format($totalPublishedCount, 0, ',', '.') }} posisi terbaru · lihat periode pendaftaran pada setiap posisi
+                @else
+                    {{ number_format($totalPublishedCount, 0, ',', '.') }} posisi · lihat periode pendaftaran pada setiap posisi
+                @endif
+            </p>
+        </div>
+        <a href="{{ route('vacancies.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-primary transition-colors hover:text-primary-hover hover:underline underline-offset-4">
+            {{ $totalPublishedCount > $vacancies->count() ? 'Lihat semua ' . number_format($totalPublishedCount, 0, ',', '.') . ' posisi' : 'Cari & filter semua posisi' }}
+            <x-icon name="arrow-right" :size="15" />
+        </a>
     </div>
 
     @if (count($vacancies))
-        <div class="grid gap-5 md:grid-cols-2">
+        <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             @foreach ($vacancies as $v)
-                <article class="card flex flex-col justify-between gap-6 p-6">
+                @php
+                    $statusLabel = $v->isUpcoming() ? 'Segera dibuka' : ($v->isClosed() ? 'Ditutup' : 'Dibuka');
+                    $statusVariant = $v->isUpcoming() ? 'default' : ($v->isClosed() ? 'neutral' : 'green');
+                @endphp
+                <article class="card flex flex-col justify-between gap-5 p-5 transition-colors hover:border-ink/20">
                     <div>
-                        <div class="mb-4 flex items-center gap-3">
-                            <span class="flex h-11 w-11 items-center justify-center rounded-card bg-primary-soft text-primary">
-                                <x-icon :name="match ($v->position->code) { 'IT-01' => 'monitor', 'ENG-02' => 'train', 'FIN-03' => 'calendar', default => 'map-pin' }" :size="24" />
-                            </span>
-                            <div>
-                                <p class="font-semibold leading-tight">{{ $v->orgUnit->name }}</p>
-                                <p class="text-xs text-muted">PT INKA (Persero) / {{ $v->position->code }}</p>
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="flex min-w-0 items-center gap-3">
+                                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface text-ink/75 ring-1 ring-inset ring-line">
+                                    <x-icon :name="$v->iconName()" :size="18" />
+                                </span>
+                                <div class="min-w-0">
+                                    <p class="truncate text-[13px] font-semibold leading-tight text-ink">{{ $v->orgUnit->name }}</p>
+                                    <p class="mt-0.5 truncate text-xs text-muted">PT INKA (Persero) · {{ $v->position->code }}</p>
+                                </div>
                             </div>
+                            <x-tag :variant="$statusVariant">{{ $statusLabel }}</x-tag>
                         </div>
-                        <h3 class="text-[22px] font-semibold leading-snug">
-                            <a href="{{ route('vacancies.show', $v->slug) }}" class="hover:text-primary">{{ $v->position->title }}</a>
+
+                        <h3 class="mt-4 text-[17px] font-semibold leading-snug text-ink">
+                            <a href="{{ route('vacancies.show', $v->slug) }}" class="transition-colors hover:text-primary">{{ $v->position->title }}</a>
                         </h3>
-                        <div class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
-                            @foreach (['Jurusan', 'Durasi', 'Jenjang pendidikan'] as $label)
-                                @if ($requirement = $v->requirements->firstWhere('label', $label))
-                                    <span>{{ $requirement->description }}</span>
-                                @endif
-                            @endforeach
-                        </div>
-                        <p class="mt-3 text-sm leading-6 text-ink/90">{{ $v->description }}</p>
+
+                        <p class="mt-2 line-clamp-2 text-sm leading-6 text-muted">{{ $v->description }}</p>
+
+                        @if ($v->requirements->isNotEmpty())
+                            <div class="mt-3 flex flex-wrap gap-1.5">
+                                @foreach ($v->requirements->take(3) as $requirement)
+                                    <span class="rounded-md bg-surface px-2 py-0.5 text-xs text-muted">{{ \Illuminate\Support\Str::limit($requirement->description, 44) }}</span>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
-                    <div class="flex items-center justify-between gap-3">
-                        <x-tag :variant="$v->isClosed() ? 'neutral' : 'green'">{{ $v->isClosed() ? 'Ditutup' : 'Pendaftaran dibuka' }}</x-tag>
-                        <x-button :href="route('vacancies.show', $v->slug)">Lihat posisi</x-button>
+
+                    <div class="flex items-center justify-between gap-3 border-t border-line/80 pt-3.5">
+                        <div class="min-w-0 text-xs text-muted">
+                            <span>Kuota <strong class="font-semibold text-ink">{{ $v->quota }} peserta</strong></span>
+                            <span class="mx-1.5" aria-hidden="true">·</span>
+                            <span class="tabular-nums">Tutup {{ $v->period->closes_at->locale('id')->translatedFormat('d M Y') }}</span>
+                        </div>
+                        <x-button :href="route('vacancies.show', $v->slug)" size="sm" class="shrink-0">Lihat posisi</x-button>
                     </div>
                 </article>
             @endforeach
         </div>
+        @if ($totalPublishedCount > $vacancies->count())
+            <div class="mt-7 text-center">
+                <x-button :href="route('vacancies.index')">
+                    Lihat semua {{ number_format($totalPublishedCount, 0, ',', '.') }} posisi magang
+                    <x-icon name="arrow-right" :size="15" />
+                </x-button>
+            </div>
+        @endif
     @else
-        <div class="card p-10 text-center">
-            <h2 class="text-xl font-semibold">Belum ada posisi yang sesuai.</h2>
-            <p class="mt-2 text-sm text-muted">Coba bidang lain atau lihat kembali periode berikutnya.</p>
+        <div class="card p-8 text-center">
+            <h2 class="text-lg font-semibold text-ink">Belum ada posisi yang sesuai.</h2>
+            <p class="mt-1.5 text-sm text-muted">Coba bidang lain atau lihat kembali periode berikutnya.</p>
         </div>
     @endif
 </div>
