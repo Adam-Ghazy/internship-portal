@@ -70,7 +70,7 @@
         <div>
             <label for="valid_from" class="mb-2 block text-sm font-medium">Mulai aktif <span class="text-muted">(wajib)</span></label>
             <input id="valid_from" name="valid_from" type="date" required
-                   value="{{ old('valid_from', $isEdit && $assignment?->valid_from ? $assignment->valid_from->format('Y-m-d') : '') }}"
+                   value="{{ old('valid_from', $isEdit && $assignment?->valid_from ? $assignment->valid_from->format('Y-m-d') : today()->format('Y-m-d')) }}"
                    class="form-input" aria-invalid="{{ $errors->has('valid_from') ? 'true' : 'false' }}">
             @error('valid_from')<p class="mt-2 text-sm text-primary-hover">{{ $message }}</p>@enderror
         </div>
@@ -86,14 +86,14 @@
 
     @if ($isEdit)
         <input type="hidden" name="assignment_id" value="{{ $assignment?->id ?? '' }}">
-        <label class="flex items-center gap-3 rounded-card border border-line bg-surface p-4">
+        <label class="flex cursor-pointer items-center gap-2.5 rounded-lg border border-line bg-surface/75 px-3.5 py-3">
             <input type="checkbox" name="disabled" value="1" class="h-4 w-4 rounded border-line text-primary focus:ring-primary" @checked(old('disabled', $user->disabled_at !== null))>
-            <span class="text-sm">Nonaktifkan akun (blokir akses masuk)</span>
+            <span class="text-sm text-ink">Nonaktifkan akun (blokir akses masuk)</span>
         </label>
         @error('disabled')<p class="text-sm text-primary-hover">{{ $message }}</p>@enderror
     @endif
 
-    <div class="flex flex-wrap items-center gap-3 border-t border-line pt-5">
+    <div class="flex flex-wrap items-center gap-2.5 border-t border-line pt-5">
         <x-button type="submit" variant="primary">{{ $isEdit ? 'Simpan perubahan' : 'Buat akun staf' }}</x-button>
         <x-button :href="route('staff.users.index')">Batal</x-button>
     </div>

@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Recruitment\OrgUnit;
 use App\Models\Recruitment\RecruitmentUser;
 use App\Models\Recruitment\StaffAssignment;
+use App\Services\PortalCache;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -23,15 +25,60 @@ class StaffUserController extends Controller
         'sm' => 'Senior Manager',
     ];
 
-    public function index(): View
+    public function index(Request $request): View
     {
-        $users = RecruitmentUser::query()
-            ->whereHas('staffAssignments')
-            ->with(['staffAssignments' => fn ($assignments) => $assignments->orderByDesc('valid_from')->with('orgUnit')])
-            ->orderBy('name')
-            ->paginate(20);
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:120'],
+            'role' => ['nullable', Rule::in(self::ROLES)],
+            'unit' => ['nullable', 'integer'],
+            'status' => ['nullable', Rule::in(['active', 'disabled'])],
+        ]);
 
-        return view('admin.staff.index', ['users' => $users, 'roleLabels' => self::ROLE_LABELS]);
+        $search = trim((string) ($filters['q'] ?? ''));
+        $selectedRole = $filters['role'] ?? null;
+        $selectedUnit = isset($filters['unit']) ? (int) $filters['unit'] : null;
+        $selectedStatus = $filters['status'] ?? null;
+
+        $query = RecruitmentUser::query()
+            ->whereHas('staffAssignments')
+            ->with(['staffAssignments' => fn ($assignments) => $assignments->orderByRaw('valid_to IS NOT NULL, valid_from DESC')->with('orgUnit')]);
+
+        if ($search !== '') {
+            $pattern = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search) . '%';
+            $query->where(function ($q) use ($pattern): void {
+                $q->where('name', 'ilike', $pattern)
+                    ->orWhere('email', 'ilike', $pattern)
+                    ->orWhere('username', 'ilike', $pattern);
+            });
+        }
+
+        if ($selectedRole) {
+            $query->whereHas('staffAssignments', fn ($a) => $a->where('role_code', $selectedRole)
+                ->whereRaw('valid_from <= CURRENT_TIMESTAMP AND (valid_to IS NULL OR CURRENT_TIMESTAMP < valid_to)'));
+        }
+
+        if ($selectedUnit) {
+            $query->whereHas('staffAssignments', fn ($a) => $a->where('org_unit_id', $selectedUnit)
+                ->whereRaw('valid_from <= CURRENT_TIMESTAMP AND (valid_to IS NULL OR CURRENT_TIMESTAMP < valid_to)'));
+        }
+
+        if ($selectedStatus === 'active') {
+            $query->whereNull('disabled_at');
+        } elseif ($selectedStatus === 'disabled') {
+            $query->whereNotNull('disabled_at');
+        }
+
+        $users = $query->orderBy('name')->paginate(20)->withQueryString();
+
+        return view('admin.staff.index', [
+            'users' => $users,
+            'roleLabels' => self::ROLE_LABELS,
+            'orgUnits' => $this->orgUnits(),
+            'search' => $search,
+            'selectedRole' => $selectedRole,
+            'selectedUnit' => $selectedUnit,
+            'selectedStatus' => $selectedStatus,
+        ]);
     }
 
     public function create(): View
@@ -45,7 +92,7 @@ class StaffUserController extends Controller
 
         DB::transaction(function () use ($data) {
             $user = RecruitmentUser::create([
-                'name' => $data['name'],
+                'name' => trim($data['name']),
                 'email' => $data['email'],
                 'username' => $data['username'],
                 'password' => $data['password'],
@@ -60,11 +107,15 @@ class StaffUserController extends Controller
             ]);
         });
 
+        PortalCache::invalidateStaffData();
+
         return redirect()->route('staff.users.index')->with('status', 'Akun staf baru berhasil dibuat.');
     }
 
     public function edit(RecruitmentUser $user): View
     {
+        abort_unless($user->staffAssignments()->exists(), 404);
+
         $assignment = $user->staffAssignments()
             ->orderByRaw('valid_to IS NOT NULL, valid_from DESC')
             ->first();
@@ -79,6 +130,8 @@ class StaffUserController extends Controller
 
     public function update(Request $request, RecruitmentUser $user): RedirectResponse
     {
+        abort_unless($user->staffAssignments()->exists(), 404);
+
         $data = $this->validateData($request, $user);
 
         if ($user->id === $request->user()->id) {
@@ -92,7 +145,7 @@ class StaffUserController extends Controller
 
         DB::transaction(function () use ($user, $data) {
             $user->update([
-                'name' => $data['name'],
+                'name' => trim($data['name']),
                 'email' => $data['email'],
                 'username' => $data['username'],
                 'disabled_at' => ($data['disabled'] ?? false) ? ($user->disabled_at ?? now()) : null,
@@ -102,9 +155,12 @@ class StaffUserController extends Controller
                 $user->update(['password' => $data['password']]);
             }
 
+            $newRole = $data['role_code'];
+            $newUnit = $newRole === 'admin' ? null : (int) $data['org_unit_id'];
+
             $assignmentData = [
-                'role_code' => $data['role_code'],
-                'org_unit_id' => $data['role_code'] === 'admin' ? null : $data['org_unit_id'],
+                'role_code' => $newRole,
+                'org_unit_id' => $newUnit,
                 'valid_from' => $data['valid_from'],
                 'valid_to' => $data['valid_to'] ?? null,
             ];
@@ -114,37 +170,62 @@ class StaffUserController extends Controller
                 : null;
 
             if ($assignment) {
-                $assignment->update($assignmentData);
+                $scopeChanged = $assignment->role_code !== $newRole
+                    || (int) ($assignment->org_unit_id ?? 0) !== (int) ($newUnit ?? 0);
+
+                $isReferencedByReviews = $scopeChanged && DB::table('recruitment.application_reviews')
+                    ->where('staff_assignment_id', $assignment->id)
+                    ->exists();
+
+                if ($isReferencedByReviews) {
+                    $closeAt = now();
+                    if ($assignment->valid_from && $closeAt->lessThanOrEqualTo($assignment->valid_from)) {
+                        $closeAt = $assignment->valid_from->copy()->addSecond();
+                    }
+                    $assignment->update(['valid_to' => $closeAt]);
+                    StaffAssignment::create(['user_id' => $user->id] + $assignmentData);
+                } else {
+                    $assignment->update($assignmentData);
+                }
             } else {
                 StaffAssignment::create(['user_id' => $user->id] + $assignmentData);
             }
         });
+
+        PortalCache::invalidateStaffData();
 
         return redirect()->route('staff.users.index')->with('status', 'Data akun staf berhasil diperbarui.');
     }
 
     public function toggle(Request $request, RecruitmentUser $user): RedirectResponse
     {
+        abort_unless($user->staffAssignments()->exists(), 404);
+
         if ($user->id === $request->user()->id) {
             return back()->withErrors(['disabled' => 'Anda tidak dapat menonaktifkan akun sendiri.']);
         }
 
         $user->update(['disabled_at' => $user->disabled_at === null ? now() : null]);
+        PortalCache::invalidateStaffData();
 
         return back()->with('status', $user->disabled_at === null ? 'Akun diaktifkan kembali.' : 'Akun dinonaktifkan.');
     }
 
     private function validateData(Request $request, ?RecruitmentUser $user = null): array
     {
+        if (is_string($request->input('username'))) {
+            $request->merge(['username' => trim($request->input('username'))]);
+        }
+
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower(trim($request->input('email')))]);
+        }
+
         $emailRule = Rule::unique(RecruitmentUser::class, 'email');
         $usernameRule = Rule::unique(RecruitmentUser::class, 'username');
         if ($user !== null) {
             $emailRule = $emailRule->ignore($user->id);
             $usernameRule = $usernameRule->ignore($user->id);
-        }
-
-        if (is_string($request->input('username'))) {
-            $request->merge(['username' => trim($request->input('username'))]);
         }
 
         return $request->validate([
@@ -189,6 +270,6 @@ class StaffUserController extends Controller
 
     private function orgUnits()
     {
-        return OrgUnit::whereNull('archived_at')->orderBy('name')->get();
+        return PortalCache::activeOrgUnits();
     }
 }
