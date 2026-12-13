@@ -23,6 +23,13 @@ class RecruitmentUser extends Authenticatable
         'disabled_at' => 'datetime',
     ];
 
+    /**
+     * Cache peran aktif per-request untuk mencegah query EXISTS berulang di layout/middleware/controller.
+     *
+     * @var array<int, string>|null
+     */
+    private ?array $cachedActiveRoleCodes = null;
+
     public function staffAssignments(): HasMany
     {
         return $this->hasMany(StaffAssignment::class, 'user_id');
@@ -40,12 +47,34 @@ class RecruitmentUser extends Authenticatable
 
     public function isStaff(): bool
     {
-        return $this->activeStaffAssignments()->exists();
+        return $this->activeRoleCodes() !== [];
     }
 
     public function hasRole(string $code): bool
     {
-        return $this->activeStaffAssignments()->where('role_code', $code)->exists();
+        return in_array($code, $this->activeRoleCodes(), true);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function activeRoleCodes(): array
+    {
+        if ($this->cachedActiveRoleCodes !== null) {
+            return $this->cachedActiveRoleCodes;
+        }
+
+        $this->cachedActiveRoleCodes = $this->activeStaffAssignments()
+            ->distinct()
+            ->pluck('role_code')
+            ->all();
+
+        return $this->cachedActiveRoleCodes;
+    }
+
+    public function clearStaffRoleCache(): void
+    {
+        $this->cachedActiveRoleCodes = null;
     }
 
     public function activeStaffAssignments(): HasMany
