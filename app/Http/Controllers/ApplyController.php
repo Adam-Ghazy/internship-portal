@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Recruitment\ApplicantProfile;
 use App\Models\Recruitment\Vacancy;
+use App\Services\PortalCache;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,34 @@ class ApplyController extends Controller
             }
             $this->openVacancy($vacancy->id);
             if (! $application) {
+                $initialPayload = [];
+                if (filled($profile->phone)) {
+                    $initialPayload['profile'] = [
+                        'name' => $request->user()->name,
+                        'email' => $request->user()->email,
+                        'phone' => $profile->phone,
+                    ];
+                }
+                $profileEducations = DB::table('recruitment.applicant_educations as e')
+                    ->join('recruitment.institutions as i', 'i.id', '=', 'e.institution_id')
+                    ->where('e.applicant_profile_id', $profile->id)
+                    ->orderBy('e.id')
+                    ->select('e.institution_id', 'i.name as institution_name', 'e.education_level', 'e.major', 'e.is_active', 'e.grade', 'e.grade_scale')
+                    ->get()
+                    ->map(fn ($row) => [
+                        'institution_id' => (int) $row->institution_id,
+                        'institution_name' => $row->institution_name,
+                        'education_level' => $row->education_level,
+                        'major' => $row->major,
+                        'is_active' => (bool) $row->is_active,
+                        'grade' => $row->grade,
+                        'grade_scale' => $row->grade_scale,
+                    ])
+                    ->all();
+                if ($profileEducations !== []) {
+                    $initialPayload['educations'] = $profileEducations;
+                }
+
                 $id = DB::table('recruitment.applications')->insertGetId([
                     // The existing schema requires a unique, non-null value even for drafts.
                     'public_reference' => 'DRAFT-'.Str::uuid(),
@@ -43,7 +72,9 @@ class ApplyController extends Controller
                     'stage' => 'draft',
                 ]);
                 DB::table('recruitment.application_drafts')->insert([
-                    'application_id' => $id, 'payload' => '{}', 'lock_version' => 0,
+                    'application_id' => $id,
+                    'payload' => json_encode((object) $initialPayload, JSON_THROW_ON_ERROR),
+                    'lock_version' => 0,
                 ]);
                 $application = DB::table('recruitment.applications')->find($id);
             }
@@ -56,16 +87,23 @@ class ApplyController extends Controller
         $payload = json_decode($draft->payload, true);
         $educations = $payload['educations'] ?? DB::table('recruitment.applicant_educations')
             ->where('applicant_profile_id', $profile->id)->orderBy('id')->get()->map(fn ($row) => (array) $row)->all();
-        $institutions = DB::table('recruitment.institutions')->whereNull('archived_at')->orderBy('name')->get();
+        $institutions = PortalCache::activeInstitutions();
         $educationLevels = self::EDUCATION_LEVELS;
+        $institutionTypes = ApplicantDashboardController::INSTITUTION_TYPES;
         $documents = $this->draftDocuments($application->id);
         $profileComplete = filled($payload['profile']['phone'] ?? null);
         $missingDocuments = $vacancy->documentRequirements->filter(fn ($requirement) =>
             $requirement->required && (! isset($documents[$requirement->document_type_id])
                 || $documents[$requirement->document_type_id]->scan_status !== 'clean'));
+        $openRevision = $application->stage === 'needs_revision'
+            ? DB::table('recruitment.application_revision_requests')
+                ->where('application_id', $application->id)
+                ->where('status', 'open')
+                ->first()
+            : null;
 
         return view('applications.create', compact('application', 'vacancy', 'profile', 'draft', 'payload',
-            'educations', 'institutions', 'educationLevels', 'documents', 'profileComplete', 'missingDocuments'));
+            'educations', 'institutions', 'educationLevels', 'institutionTypes', 'documents', 'profileComplete', 'missingDocuments', 'openRevision'));
     }
 
     public function index(Request $request)
@@ -76,9 +114,22 @@ class ApplyController extends Controller
             ->join('recruitment.internship_positions as p', 'p.id', '=', 'v.position_id')
             ->join('recruitment.org_units as u', 'u.id', '=', 'v.org_unit_id')
             ->join('recruitment.recruitment_periods as rp', 'rp.id', '=', 'v.period_id')
+            ->leftJoin('recruitment.application_publications as pub', 'pub.application_id', '=', 'a.id')
+            ->leftJoin('recruitment.application_reviews as final_rev', 'final_rev.id', '=', 'pub.final_review_id')
             ->where('a.applicant_profile_id', $profile->id)
-            ->select('a.*', 'v.slug', 'p.title as position_title', 'u.name as unit_name', 'rp.title as period_title')
-            ->orderByDesc('a.updated_at')->orderByDesc('a.id')->get();
+            ->select(
+                'a.*',
+                'v.slug',
+                'p.title as position_title',
+                'u.name as unit_name',
+                'rp.title as period_title',
+                'pub.published_at',
+                'final_rev.outcome as published_outcome'
+            )
+            ->orderByDesc('a.updated_at')
+            ->orderByDesc('a.id')
+            ->paginate(12)
+            ->withQueryString();
 
         return view('applications.index', [
             'applications' => $applications,
@@ -92,14 +143,117 @@ class ApplyController extends Controller
         return match ($stage) {
             'draft' => 'Draf',
             'submitted' => 'Terkirim',
-            'administrative_review' => 'Penyaringan berkas',
+            'administrative_review' => 'Pemeriksaan berkas',
             'needs_revision' => 'Perlu revisi',
-            'manager_review' => 'Sedang ditinjau',
-            'sm_review' => 'Sedang ditinjau',
+            'manager_review' => 'Penilaian Manager',
+            'sm_review' => 'Persetujuan SM',
             'decided' => 'Sudah diputuskan',
             'withdrawn' => 'Ditarik',
             default => $stage,
         };
+    }
+
+    /** Ringkasan progres tahapan seleksi untuk ditampilkan kepada pelamar (tanpa membocorkan catatan internal). */
+    public static function progressFor(object $application): array
+    {
+        $stage = (string) ($application->stage ?? 'draft');
+        $publishedAt = $application->published_at ?? null;
+        $publishedOutcome = $publishedAt ? ($application->published_outcome ?? null) : null;
+        $isPublished = $stage === 'decided' && $publishedAt !== null;
+
+        $stepOrder = [
+            'submitted' => ['label' => 'Lamaran dikirim', 'short' => 'Terkirim'],
+            'screening' => ['label' => 'Pemeriksaan berkas SDM', 'short' => 'Berkas SDM'],
+            'manager' => ['label' => 'Penilaian Manager unit', 'short' => 'Manager'],
+            'sm' => ['label' => 'Persetujuan Senior Manager', 'short' => 'Senior Manager'],
+            'announcement' => ['label' => 'Pengumuman hasil', 'short' => 'Pengumuman'],
+        ];
+
+        $activeIndex = match ($stage) {
+            'submitted', 'administrative_review', 'needs_revision' => 1,
+            'manager_review' => 2,
+            'sm_review' => 3,
+            'decided' => $isPublished ? 5 : 4,
+            default => -1,
+        };
+
+        $steps = [];
+        $i = 0;
+        foreach ($stepOrder as $key => $meta) {
+            if ($stage === 'draft' || $stage === 'withdrawn') {
+                $state = 'upcoming';
+            } elseif ($i < $activeIndex) {
+                $state = 'done';
+            } elseif ($i === $activeIndex) {
+                $state = $stage === 'needs_revision' ? 'warning' : 'current';
+            } else {
+                $state = 'upcoming';
+            }
+            $steps[] = [
+                'key' => $key,
+                'number' => $i + 1,
+                'label' => $meta['label'],
+                'short' => $meta['short'],
+                'state' => $state,
+            ];
+            $i++;
+        }
+
+        $badgeLabel = match (true) {
+            $isPublished && $publishedOutcome === 'accepted' => 'Diterima',
+            $isPublished => 'Tidak diterima',
+            $stage === 'decided' => 'Menunggu pengumuman',
+            default => self::stageLabel($stage),
+        };
+
+        $badgeVariant = match (true) {
+            $isPublished && $publishedOutcome === 'accepted' => 'green',
+            $isPublished => 'neutral',
+            $stage === 'submitted' => 'primary',
+            $stage === 'needs_revision' => 'default',
+            in_array($stage, ['administrative_review', 'manager_review', 'sm_review', 'decided'], true) => 'default',
+            default => 'neutral',
+        };
+
+        $stepHeading = match (true) {
+            $stage === 'draft' => 'Draf belum dikirim',
+            $stage === 'withdrawn' => 'Lamaran ditarik',
+            $stage === 'submitted' => 'Tahap 2 dari 5 · Menunggu pemeriksaan berkas SDM',
+            $stage === 'administrative_review' => 'Tahap 2 dari 5 · Sedang dalam pemeriksaan berkas SDM',
+            $stage === 'needs_revision' => 'Tahap 2 dari 5 · Perlu perbaikan berkas atau data',
+            $stage === 'manager_review' => 'Tahap 3 dari 5 · Sedang dinilai Manager unit',
+            $stage === 'sm_review' => 'Tahap 4 dari 5 · Menunggu persetujuan Senior Manager',
+            $stage === 'decided' && ! $isPublished => 'Tahap 5 dari 5 · Menunggu pengumuman resmi SDM',
+            $isPublished => 'Tahap 5 dari 5 · Hasil seleksi telah diumumkan',
+            default => self::stageLabel($stage),
+        };
+
+        $summary = match (true) {
+            $stage === 'draft' => 'Lengkapi profil, pendidikan, dan seluruh dokumen wajib, lalu tekan Kirim lamaran.',
+            $stage === 'withdrawn' => 'Lamaran dibatalkan dan disimpan sebagai arsip. Tidak dapat dibuka kembali.',
+            $stage === 'submitted' => 'Lamaran telah diterima sistem dan masuk antrean pemeriksaan kelengkapan berkas tim SDM.',
+            $stage === 'administrative_review' => 'Tim SDM sedang memeriksa kelengkapan profil dan keabsahan dokumen PDF Anda.',
+            $stage === 'needs_revision' => 'Ada data atau dokumen yang perlu diperbaiki. Buka formulir lamaran untuk memperbarui dan mengirim ulang.',
+            $stage === 'manager_review' => 'Lolos pemeriksaan berkas. Manager unit kerja sedang meninjau kesesuaian profil dan dokumen Anda.',
+            $stage === 'sm_review' => 'Penilaian Manager unit telah selesai. Lamaran sedang ditinjau Senior Manager untuk persetujuan akhir.',
+            $stage === 'decided' && ! $isPublished => 'Penilaian telah rampung. Hasil resmi akan tampil di sini segera setelah dipublikasikan oleh tim SDM.',
+            $isPublished && $publishedOutcome === 'accepted' => 'Selamat! Anda dinyatakan diterima. Buka detail lamaran untuk membaca pesan resmi dari tim SDM.',
+            $isPublished => 'Hasil seleksi telah diumumkan. Buka detail lamaran untuk membaca pesan resmi dari tim SDM.',
+            default => 'Pantau halaman ini secara berkala untuk pembaruan tahap seleksi.',
+        };
+
+        return [
+            'stage' => $stage,
+            'badge_label' => $badgeLabel,
+            'badge_variant' => $badgeVariant,
+            'step_heading' => $stepHeading,
+            'summary' => $summary,
+            'steps' => $steps,
+            'is_draft' => $stage === 'draft',
+            'is_withdrawn' => $stage === 'withdrawn',
+            'is_published' => $isPublished,
+            'published_outcome' => $publishedOutcome,
+        ];
     }
 
     public function show(Request $request, int $application)
@@ -109,6 +263,7 @@ class ApplyController extends Controller
             return redirect()->route('apply.create', Vacancy::findOrFail($application->vacancy_id)->slug);
         }
         $submission = DB::table('recruitment.application_submissions')->find($application->current_submission_id);
+        abort_unless($submission, 404);
         $profileSnapshot = json_decode($submission->profile_snapshot, true);
         $educationSnapshot = json_decode($submission->education_snapshot, true);
         $vacancySnapshot = json_decode($submission->vacancy_snapshot, true);
@@ -127,8 +282,12 @@ class ApplyController extends Controller
                 ->first();
         }
 
+        $application->published_at = $decision->published_at ?? null;
+        $application->published_outcome = $decision->sm_outcome ?? null;
+        $withdrawable = in_array($application->stage, self::WITHDRAWABLE_STAGES, true);
+
         return view('applications.show', compact('application', 'submission', 'profileSnapshot',
-            'educationSnapshot', 'vacancySnapshot', 'documents', 'decision'));
+            'educationSnapshot', 'vacancySnapshot', 'documents', 'decision', 'withdrawable'));
     }
 
     public function confirmWithdrawal(Request $request, int $application)
@@ -165,13 +324,22 @@ class ApplyController extends Controller
 
     public function saveProfile(Request $request, int $application)
     {
-        DB::transaction(function () use ($request, $application) {
+        $institutionCreated = false;
+        DB::transaction(function () use ($request, $application, &$institutionCreated) {
             [$application, $draft, $vacancy] = $this->editableDraft($request, $application);
+            $activeInstitutionIds = PortalCache::activeInstitutions()
+                ->pluck('id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
+            $allowedInstitutionValues = array_merge($activeInstitutionIds, ['__other__']);
+
             $validator = Validator::make($request->all(), [
                 'phone' => ['required', 'string', 'max:32', 'regex:/^[+0-9][0-9 ()-]{5,31}$/'],
                 'educations' => ['sometimes', 'array'],
                 'educations.*' => ['array'],
-                'educations.*.institution_id' => ['required', 'integer', Rule::in(DB::table('recruitment.institutions')->whereNull('archived_at')->pluck('id')->all())],
+                'educations.*.institution_id' => ['required', 'string', Rule::in($allowedInstitutionValues)],
+                'educations.*.custom_institution_name' => ['nullable', 'required_if:educations.*.institution_id,__other__', 'string', 'max:200'],
+                'educations.*.custom_institution_type' => ['nullable', Rule::in(array_keys(ApplicantDashboardController::INSTITUTION_TYPES))],
                 'educations.*.education_level' => ['required', Rule::in(self::EDUCATION_LEVELS)],
                 'educations.*.major' => ['required', 'string', 'max:160'],
                 'educations.*.is_active' => ['required', 'boolean'],
@@ -179,6 +347,7 @@ class ApplyController extends Controller
                 'educations.*.grade_scale' => ['nullable', 'required_with:educations.*.grade', 'numeric', 'decimal:0,2', 'min:0.01', 'max:9999.99'],
             ], [
                 'required' => ':attribute belum diisi. Lengkapi kolom ini lalu simpan kembali.',
+                'required_if' => ':attribute wajib diisi saat memilih institusi lainnya.',
                 'string' => ':attribute harus berupa teks. Periksa kembali isian Anda.',
                 'array' => ':attribute tidak valid. Muat ulang formulir lalu isi kembali.',
                 'integer' => ':attribute tidak valid. Pilih dari daftar yang tersedia.',
@@ -194,18 +363,43 @@ class ApplyController extends Controller
                 'phone.regex' => 'Nomor telepon tidak valid. Isi 6–32 karakter berupa angka, tanda +, spasi, kurung, atau tanda hubung.',
             ], [
                 'phone' => 'Nomor telepon', 'educations' => 'Data pendidikan',
-                'educations.*.institution_id' => 'Institusi', 'educations.*.education_level' => 'Jenjang pendidikan',
+                'educations.*.institution_id' => 'Institusi',
+                'educations.*.custom_institution_name' => 'Nama institusi',
+                'educations.*.custom_institution_type' => 'Jenis institusi',
+                'educations.*.education_level' => 'Jenjang pendidikan',
                 'educations.*.major' => 'Jurusan', 'educations.*.is_active' => 'Status pendidikan',
                 'educations.*.grade' => 'Nilai', 'educations.*.grade_scale' => 'Skala nilai',
             ]);
             $data = $validator->validate();
             $educations = [];
-            $institutions = DB::table('recruitment.institutions')->pluck('name', 'id');
             foreach ($data['educations'] ?? [] as $row) {
+                if ($row['institution_id'] === '__other__') {
+                    $customName = trim((string) $row['custom_institution_name']);
+                    $customType = (string) ($row['custom_institution_type'] ?: 'university');
+                    DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['inst:' . mb_strtolower($customName)]);
+                    $existing = DB::table('recruitment.institutions')
+                        ->whereNull('archived_at')
+                        ->whereRaw('LOWER(name) = LOWER(?)', [$customName])
+                        ->first();
+                    if ($existing) {
+                        $institutionId = (int) $existing->id;
+                        $institutionName = $existing->name;
+                    } else {
+                        $institutionId = (int) DB::table('recruitment.institutions')->insertGetId([
+                            'name' => $customName,
+                            'institution_type' => $customType,
+                        ]);
+                        $institutionName = $customName;
+                        $institutionCreated = true;
+                    }
+                } else {
+                    $institutionId = (int) $row['institution_id'];
+                    $institutionName = (string) DB::table('recruitment.institutions')->where('id', $institutionId)->value('name');
+                }
                 $educations[] = [
-                    'institution_id' => (int) $row['institution_id'],
-                    'institution_name' => $institutions[$row['institution_id']],
-                    'education_level' => $row['education_level'], 'major' => $row['major'],
+                    'institution_id' => $institutionId,
+                    'institution_name' => $institutionName,
+                    'education_level' => $row['education_level'], 'major' => trim($row['major']),
                     'is_active' => (bool) $row['is_active'],
                     'grade' => $row['grade'] ?? null, 'grade_scale' => $row['grade_scale'] ?? null,
                 ];
@@ -222,6 +416,10 @@ class ApplyController extends Controller
             $payload['educations'] = $educations;
             $this->saveDraft($application->id, $draft, $payload);
         });
+
+        if ($institutionCreated) {
+            PortalCache::invalidateInstitutions();
+        }
 
         return back()->with('status', 'Profil dan pendidikan berhasil disimpan. Lanjutkan unggah dokumen.');
     }
@@ -248,6 +446,10 @@ class ApplyController extends Controller
                     'file.max' => 'Ukuran dokumen melebihi 5 MB. Kompres PDF hingga maksimal 5 MB lalu unggah kembali.',
                 ]);
                 $file = $request->file('file');
+                $header = @file_get_contents($file->getRealPath(), false, null, 0, 5);
+                if ($header !== '%PDF-') {
+                    throw ValidationException::withMessages(['file' => 'Isi berkas bukan PDF yang valid. Unggah dokumen PDF asli maksimal 5 MB.']);
+                }
                 $type = (int) $request->input('document_type_id');
                 $sha256 = hash_file('sha256', $file->getRealPath());
                 $storedPath = 'private/applications/'.$application->id.'/'.$type.'-'.now()->format('YmdHisu').'.pdf';
@@ -326,6 +528,24 @@ class ApplyController extends Controller
             DB::table('recruitment.applications')->where('id', $application->id)->update([
                 'stage' => 'submitted', 'submitted_at' => $time, 'current_submission_id' => $submissionId,
                 'public_reference' => $reference, 'updated_at' => $time,
+            ]);
+
+            if ($application->stage === 'needs_revision') {
+                DB::table('recruitment.application_revision_requests')
+                    ->where('application_id', $application->id)
+                    ->where('status', 'open')
+                    ->update([
+                        'status' => 'fulfilled',
+                        'completed_submission_id' => $submissionId,
+                        'completed_at' => $time,
+                    ]);
+            }
+
+            DB::table('recruitment.application_events')->insert([
+                'application_id' => $application->id,
+                'actor_id' => $request->user()->id,
+                'event_type' => 'application.submitted',
+                'metadata' => json_encode(['version_no' => $version], JSON_UNESCAPED_UNICODE),
             ]);
         });
 

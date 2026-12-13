@@ -1,5 +1,12 @@
 @extends('layouts.app')
 
+@section('back')
+    <a href="{{ route('applications.index') }}" class="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted transition-colors hover:text-ink">
+        <x-icon name="arrow-left" :size="15" />
+        Kembali ke lamaran saya
+    </a>
+@endsection
+
 @section('title', 'Lamar '.$vacancy->position->title)
 
 @section('subtitle')
@@ -14,42 +21,60 @@
     $readyToSubmit = $profileComplete && $missingDocuments->isEmpty();
 @endphp
 <div class="mx-auto max-w-content px-4 pb-10 sm:px-6">
-    <a href="{{ route('applications.index') }}" class="text-sm font-semibold text-primary underline underline-offset-4 hover:text-primary-hover">Kembali ke lamaran saya</a>
-    <p class="mt-6 max-w-3xl text-sm leading-7">Lamaran ini masih berupa draf. Simpan profil dan pendidikan, unggah dokumen, lalu kirim lamaran. Menyimpan draf belum mengirimkan lamaran kepada tim rekrutmen.</p>
+    @if ($openRevision)
+        <div role="alert" class="mb-6 rounded-card border border-warning/35 bg-warning-soft p-5 text-sm leading-6 text-warning">
+            <p class="font-semibold">Tim SDM meminta perbaikan pada lamaran ini</p>
+            <p class="mt-2 whitespace-pre-line text-ink">{{ $openRevision->reason }}</p>
+            @if ($openRevision->due_at)
+                <p class="mt-2 text-xs font-medium">Batas waktu perbaikan: {{ \Illuminate\Support\Carbon::parse($openRevision->due_at)->locale('id')->translatedFormat('d M Y, H:i') }}</p>
+            @endif
+        </div>
+    @endif
 
-    <nav aria-label="Kelengkapan draf lamaran" class="mt-8 border-y border-line py-5">
-        <ol class="grid gap-5 text-sm sm:grid-cols-3">
-            <li><a href="#profile-heading" class="font-semibold underline underline-offset-4 hover:text-primary">Profil dan pendidikan</a><p class="mt-1 text-muted">{{ $profileComplete ? 'Profil sudah tersimpan' : 'Profil belum lengkap' }} · Pendidikan opsional</p></li>
-            <li><a href="#documents-heading" class="font-semibold underline underline-offset-4 hover:text-primary">Dokumen pendukung</a><p class="mt-1 text-muted">{{ $requiredCount - $missingDocuments->count() }} dari {{ $requiredCount }} dokumen wajib tersedia</p></li>
-            <li><a href="#submit-heading" class="font-semibold underline underline-offset-4 hover:text-primary">Kirim lamaran</a><p class="mt-1 text-muted">{{ $readyToSubmit ? 'Draf siap diperiksa dan dikirim' : 'Lengkapi data wajib terlebih dahulu' }}</p></li>
+    <p class="max-w-3xl text-sm leading-7">
+        @if ($application->stage === 'needs_revision')
+            Perbarui profil, pendidikan, atau dokumen sesuai catatan tim SDM di atas, lalu tekan Kirim lamaran kembali.
+        @else
+            Lamaran ini masih berupa draf. Simpan profil dan pendidikan, unggah dokumen, lalu kirim lamaran. Menyimpan draf belum mengirimkan lamaran kepada tim rekrutmen.
+        @endif
+    </p>
+
+    <nav aria-label="Kelengkapan draf lamaran" class="card mt-5 overflow-hidden">
+        <ol class="grid divide-y divide-line text-sm sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <li class="px-4 py-3.5"><a href="#profile-heading" class="font-semibold text-ink hover:text-primary hover:underline underline-offset-4">1. Profil dan pendidikan</a><p class="mt-0.5 text-xs text-muted">{{ $profileComplete ? 'Profil sudah tersimpan' : 'Profil belum lengkap' }} · Pendidikan opsional</p></li>
+            <li class="px-4 py-3.5"><a href="#documents-heading" class="font-semibold text-ink hover:text-primary hover:underline underline-offset-4">2. Dokumen pendukung</a><p class="mt-0.5 text-xs text-muted">{{ $requiredCount - $missingDocuments->count() }} dari {{ $requiredCount }} dokumen wajib tersedia</p></li>
+            <li class="px-4 py-3.5"><a href="#submit-heading" class="font-semibold text-ink hover:text-primary hover:underline underline-offset-4">3. Kirim lamaran</a><p class="mt-0.5 text-xs text-muted">{{ $readyToSubmit ? 'Draf siap diperiksa dan dikirim' : 'Lengkapi data wajib terlebih dahulu' }}</p></li>
         </ol>
     </nav>
 
     @if (session('status'))
-        <div role="status" class="mt-6 rounded-card border border-line bg-paper p-4 text-sm leading-6">{{ session('status') }}</div>
+        <div role="status" class="mt-5 flex items-start gap-2.5 rounded-card border border-success/25 bg-success-soft px-4 py-3 text-sm text-success">
+            <x-icon name="check-circle" :size="16" class="mt-0.5 shrink-0" />
+            <span>{{ session('status') }}</span>
+        </div>
     @endif
     @if ($errors->any())
-        <div role="alert" class="mt-6 rounded-card bg-primary-soft p-5 text-sm leading-6">
+        <div role="alert" class="mt-5 rounded-card border border-primary/25 bg-primary-soft px-4 py-3.5 text-sm leading-6">
             <h2 class="font-semibold text-primary-hover">Tindakan terakhir belum berhasil.</h2>
-            <p class="mt-1">Periksa pesan di bawah dan kolom yang ditandai, lalu ulangi tindakan Anda. Berkas yang gagal diunggah perlu dipilih kembali.</p>
-            <ul class="mt-3 list-disc space-y-1 pl-5 text-primary-hover">
+            <p class="mt-1 text-xs">Periksa pesan di bawah dan kolom yang ditandai, lalu ulangi tindakan Anda. Berkas yang gagal diunggah perlu dipilih kembali.</p>
+            <ul class="mt-2 list-disc space-y-1 pl-5 text-xs text-primary-hover">
                 @foreach ($errors->all() as $error)
                     <li>{{ $error }}</li>
                 @endforeach
             </ul>
             @error('lock_version')
-                <p id="lock-version-error" class="mt-3 font-medium">Draf berubah di sesi lain. Salin perubahan yang belum disimpan, <a href="{{ route('apply.create', $vacancy->slug) }}" class="underline underline-offset-4">muat ulang draf terbaru</a>, lalu masukkan dan simpan kembali perubahan Anda.</p>
+                <p id="lock-version-error" class="mt-2.5 text-xs font-medium">Draf berubah di sesi lain. Salin perubahan yang belum disimpan, <a href="{{ route('apply.create', $vacancy->slug) }}" class="underline underline-offset-4">muat ulang draf terbaru</a>, lalu masukkan dan simpan kembali perubahan Anda.</p>
             @enderror
             @error('application')
-                <p id="application-error" class="mt-3">Periksa <a href="{{ route('applications.show', $application->id) }}" class="font-semibold underline underline-offset-4">status lamaran Anda</a> sebelum melanjutkan.</p>
+                <p id="application-error" class="mt-2.5 text-xs">Periksa <a href="{{ route('applications.show', $application->id) }}" class="font-semibold underline underline-offset-4">status lamaran Anda</a> sebelum melanjutkan.</p>
             @enderror
         </div>
     @endif
 
-    <p id="profile-dirty-notice" role="status" class="mt-6 rounded-card bg-primary-soft p-4 text-sm leading-6 text-primary-hover" @if (! $recoveredProfile) hidden @endif>Simpan profil dan pendidikan terlebih dahulu. Unggah dokumen dan kirim lamaran dinonaktifkan sementara agar perubahan Anda tidak hilang.</p>
+    <p id="profile-dirty-notice" role="status" class="mt-5 rounded-card border border-primary/25 bg-primary-soft px-4 py-3 text-sm leading-6 text-primary-hover" @if (! $recoveredProfile) hidden @endif>Simpan profil dan pendidikan terlebih dahulu. Unggah dokumen dan kirim lamaran dinonaktifkan sementara agar perubahan Anda tidak hilang.</p>
 
-    <div class="mt-8 grid items-start gap-8 lg:grid-cols-3">
-        <form id="profile-form" action="{{ route('apply.profile', $application->id) }}" method="POST" class="card min-w-0 p-5 sm:p-8 lg:col-span-2" data-recovered="{{ $recoveredProfile ? 'true' : 'false' }}">
+    <div class="mt-6 grid items-start gap-6 lg:grid-cols-3">
+        <form id="profile-form" action="{{ route('apply.profile', $application->id) }}" method="POST" class="card min-w-0 p-5 sm:p-6 lg:col-span-2" data-recovered="{{ $recoveredProfile ? 'true' : 'false' }}">
             @csrf
             <input type="hidden" name="lock_version" value="{{ $draft->lock_version }}">
             <input type="hidden" name="profile_form" value="1">
@@ -72,9 +97,6 @@
             <section aria-labelledby="education-heading" class="mt-10">
                 <h2 id="education-heading" class="text-xl font-semibold">Riwayat pendidikan</h2>
                 <p id="education-hint" class="mt-3 text-sm leading-6 text-muted">Opsional. Anda dapat menyimpan profil tanpa riwayat pendidikan. Jika ditambahkan, lengkapi institusi, jenjang, jurusan, dan status pada setiap baris.</p>
-                @if ($institutions->isEmpty())
-                    <p class="mt-4 rounded-card bg-surface p-4 text-sm leading-6">Pilihan institusi belum tersedia. Anda tetap dapat menyimpan profil tanpa pendidikan. Hapus baris pendidikan yang belum dapat dilengkapi sebelum menyimpan.</p>
-                @endif
                 @error('educations')
                     <p id="educations-error" class="mt-3 text-sm text-primary-hover">{{ $message }} Lengkapi setiap baris atau hapus baris yang tidak diperlukan.</p>
                 @enderror
@@ -84,8 +106,8 @@
                     @endforeach
                 </div>
                 <p id="education-empty" class="mt-4 text-sm text-muted" @if (count($educationRows)) hidden @endif>Belum ada riwayat pendidikan pada formulir ini.</p>
-                <div class="mt-5">
-                    <x-button id="add-education" type="button" :disabled="$institutions->isEmpty()" aria-describedby="education-hint">Tambah pendidikan</x-button>
+                <div class="mt-4">
+                    <x-button id="add-education" type="button" size="sm" aria-describedby="education-hint">+ Tambah pendidikan</x-button>
                 </div>
                 <p id="education-announcement" role="status" class="sr-only"></p>
                 <noscript><p class="mt-4 text-sm text-primary-hover">Aktifkan JavaScript untuk menambah atau menghapus baris pendidikan dan melindungi perubahan yang belum disimpan. Simpan profil sebelum mengunggah dokumen atau mengirim lamaran.</p></noscript>
@@ -96,10 +118,10 @@
             </div>
         </form>
 
-        <aside class="min-w-0 space-y-8 lg:col-span-1">
-            <section aria-labelledby="documents-heading" class="card p-5 sm:p-6">
-                <h2 id="documents-heading" class="text-xl font-semibold">Dokumen pendukung</h2>
-                <p class="mt-3 text-sm leading-6 text-muted">Unggah satu PDF per jenis dokumen, maksimal 5 MB. Unggahan baru menggantikan berkas sebelumnya untuk jenis yang sama.</p>
+        <aside class="min-w-0 space-y-5 lg:col-span-1">
+            <section aria-labelledby="documents-heading" class="card p-5">
+                <h2 id="documents-heading" class="text-base font-semibold text-ink">Dokumen pendukung</h2>
+                <p class="mt-1.5 text-xs leading-5 text-muted">Unggah satu PDF per jenis dokumen, maksimal 5 MB. Unggahan baru menggantikan berkas sebelumnya untuk jenis yang sama.</p>
                 <div class="mt-6 space-y-6">
                     @forelse ($vacancy->documentRequirements as $requirement)
                         @php
@@ -140,7 +162,7 @@
                             @if ($missingError)
                                 <p id="document-{{ $typeId }}-missing-error" class="mt-2 text-sm text-primary-hover">{{ $errors->first('documents.'.$typeId) }} Unggah dokumen ini sebelum mengirim lamaran.</p>
                             @endif
-                            <x-button type="submit" data-protected-action aria-describedby="profile-dirty-notice" class="mt-4 w-full">{{ $document ? 'Unggah pengganti' : 'Unggah dokumen' }}</x-button>
+                            <x-button type="submit" size="sm" data-protected-action aria-describedby="profile-dirty-notice" class="mt-3 w-full">{{ $document ? 'Unggah pengganti' : 'Unggah dokumen' }}</x-button>
                         </form>
                     @empty
                         <p class="text-sm leading-6 text-muted">Tidak ada dokumen yang perlu diunggah untuk posisi ini.</p>
@@ -148,9 +170,9 @@
                 </div>
             </section>
 
-            <section aria-labelledby="submit-heading" class="card p-5 sm:p-6">
-                <h2 id="submit-heading" class="text-xl font-semibold">Kirim lamaran</h2>
-                <p id="submit-hint" class="mt-3 text-sm leading-6 text-muted">Periksa kembali profil, pendidikan, dan dokumen Anda. Setelah dikirim, draf tidak dapat diubah.</p>
+            <section aria-labelledby="submit-heading" class="card p-5">
+                <h2 id="submit-heading" class="text-base font-semibold text-ink">Kirim lamaran</h2>
+                <p id="submit-hint" class="mt-1.5 text-xs leading-5 text-muted">Periksa kembali profil, pendidikan, dan dokumen Anda. Setelah dikirim, draf tidak dapat diubah.</p>
                 @if (! $readyToSubmit)
                     <p id="submit-blocker" class="mt-4 text-sm leading-6 text-primary-hover">{{ ! $profileComplete ? 'Simpan nomor telepon pada profil. ' : '' }}{{ $missingDocuments->isNotEmpty() ? 'Unggah semua dokumen wajib yang masih belum tersedia. ' : '' }}Tombol kirim tersedia setelah data wajib lengkap.</p>
                 @endif
@@ -187,14 +209,28 @@
         notice.hidden = !dirty;
         protectedButtons.forEach(button => { button.disabled = dirty || initiallyDisabled.get(button); });
     };
+    const syncCustomInstitution = row => {
+        const select = row.querySelector('[data-institution-select]');
+        const box = row.querySelector('[data-custom-institution]');
+        const input = row.querySelector('[data-custom-institution-input]');
+        if (!select || !box || !input) return;
+        const isOther = select.value === '__other__';
+        box.hidden = !isOther;
+        input.required = isOther;
+    };
     const updateRows = () => {
         const educationRows = [...rows.querySelectorAll('[data-education-row]')];
         educationRows.forEach((row, index) => {
             row.querySelector('[data-education-number]').textContent = index + 1;
             row.querySelector('[data-remove-education]').setAttribute('aria-label', `Hapus pendidikan ${index + 1}`);
+            syncCustomInstitution(row);
         });
         document.getElementById('education-empty').hidden = educationRows.length > 0;
     };
+    rows.addEventListener('change', event => {
+        const select = event.target.closest('[data-institution-select]');
+        if (select) syncCustomInstitution(select.closest('[data-education-row]'));
+    });
     profile.addEventListener('input', updateDirty);
     profile.addEventListener('change', updateDirty);
     addButton.addEventListener('click', () => {
