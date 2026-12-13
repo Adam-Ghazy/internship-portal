@@ -1,7 +1,19 @@
-@props(['variant' => 'default', 'href' => null, 'full' => false])
+@props(['variant' => 'default', 'size' => 'md', 'href' => null, 'full' => false])
 
 @php
-$classes = 'btn' . match ($variant) { 'primary' => ' btn-primary', 'danger' => ' btn-danger', default => '' } . ($full ? ' btn-full' : '');
+$classes = 'btn'
+    . match ($variant) {
+        'primary' => ' btn-primary',
+        'danger' => ' btn-danger',
+        'ghost' => ' btn-ghost',
+        default => '',
+    }
+    . match ($size) {
+        'sm' => ' btn-sm',
+        'lg' => ' btn-lg',
+        default => '',
+    }
+    . ($full ? ' btn-full' : '');
 @endphp
 
 @if ($href)

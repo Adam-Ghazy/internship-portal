@@ -8,64 +8,113 @@
 @tailwind utilities;
 
 @layer base {
+    html {
+        scroll-behavior: smooth;
+    }
     body {
-        @apply bg-surface text-ink font-sans antialiased;
+        @apply bg-surface text-ink font-sans text-[15px] leading-6 antialiased;
     }
     h1, h2, h3 {
         text-wrap: balance;
     }
     /* State fokus konsisten dengan warna brand. */
     :focus-visible {
-        @apply outline outline-[3px] outline-offset-[3px] outline-primary;
+        @apply outline outline-2 outline-offset-2 outline-primary/80;
     }
 }
 
 @layer components {
     .btn {
-        @apply inline-flex items-center justify-center gap-2 rounded-card border border-line
-               bg-paper px-[18px] py-3 min-h-[46px] font-semibold text-ink
-               transition-colors hover:border-primary hover:bg-primary-soft
-               disabled:cursor-not-allowed disabled:opacity-55;
+        @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-line
+               bg-paper px-4 py-2 min-h-[38px] text-sm font-medium leading-5 text-ink
+               shadow-[0_1px_2px_rgba(15,23,42,0.04)]
+               transition-colors duration-150
+               hover:border-ink/25 hover:bg-surface
+               active:bg-line/40
+               disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .btn-sm {
+        @apply min-h-[34px] px-3 py-1.5 text-[13px] font-medium leading-4;
+    }
+    .btn-lg {
+        @apply min-h-[42px] px-5 py-2.5 text-sm font-semibold leading-5;
     }
     .btn-primary {
-        @apply border-primary bg-primary text-white hover:bg-primary-hover hover:border-primary-hover;
+        @apply border-primary bg-primary font-semibold text-white
+               shadow-[0_1px_2px_rgba(153,21,34,0.18)]
+               hover:border-primary-hover hover:bg-primary-hover
+               active:bg-primary-hover;
     }
     .btn-danger {
-        @apply border-primary text-primary hover:border-primary hover:bg-primary hover:text-white
+        @apply border-primary/35 bg-paper text-primary shadow-none
+               hover:border-primary hover:bg-primary hover:text-white
                focus-visible:border-primary focus-visible:bg-primary focus-visible:text-white;
+    }
+    .btn-ghost {
+        @apply border-transparent bg-transparent text-ink/80 shadow-none
+               hover:border-transparent hover:bg-surface hover:text-ink;
     }
     .btn-full {
         @apply w-full;
     }
+
     .tag {
-        @apply inline-flex items-center rounded-md bg-primary-soft px-2.5 py-1 text-[13px] font-medium text-primary-hover;
+        @apply inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-primary-soft px-2 py-0.5
+               text-xs font-medium leading-5 text-primary-hover ring-1 ring-inset ring-primary/15;
     }
     .tag-neutral {
-        @apply bg-[#f0f0f2] text-[#61616b];
+        @apply bg-surface text-muted ring-line;
     }
     .tag-green {
-        @apply bg-[#edf6f0] text-[#226047];
+        @apply bg-success-soft text-success ring-success/20;
     }
+    .tag-warning {
+        @apply bg-warning-soft text-warning ring-warning/25;
+    }
+    .tag-info {
+        @apply bg-info-soft text-info ring-info/20;
+    }
+    .tag-primary {
+        @apply bg-primary text-white ring-primary;
+    }
+
     .card {
-        @apply rounded-card border border-line bg-paper shadow-sm;
+        @apply rounded-card border border-line bg-paper shadow-[0_1px_2px_rgba(15,23,42,0.04)];
     }
+
     .form-input {
-        @apply block min-h-[46px] w-full rounded-card border-line bg-paper px-3 py-2.5
-               text-ink focus:border-primary focus:ring-primary;
+        @apply block min-h-[38px] w-full max-w-full rounded-lg border border-line bg-paper px-3 py-1.5
+               text-sm leading-5 text-ink shadow-[0_1px_2px_rgba(15,23,42,0.02)]
+               placeholder:text-muted/65 transition-colors duration-150
+               focus:border-primary focus:ring-2 focus:ring-primary/15;
     }
+    select.form-input {
+        @apply pr-9;
+    }
+    textarea.form-input {
+        @apply min-h-[96px] leading-6;
+    }
+    input[type='file'].form-input {
+        @apply py-1.5 text-xs text-muted
+               file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-surface
+               file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-ink
+               file:transition-colors hover:file:bg-line/70;
+    }
+
     .sidebar-label {
-        @apply px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-muted;
+        @apply px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted/80;
     }
     .sidebar-link {
-        @apply flex items-center gap-3 rounded-[10px] px-3 py-2.5 text-sm font-medium text-ink
-               transition-colors hover:bg-surface;
+        @apply flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink/85
+               transition-colors duration-150 hover:bg-surface hover:text-ink;
     }
     .sidebar-link-active {
-        @apply bg-primary-soft text-primary-hover hover:bg-primary-soft;
+        @apply bg-primary-soft font-semibold text-primary-hover hover:bg-primary-soft hover:text-primary-hover;
     }
+
     .tab {
-        @apply inline-flex items-center border-b-2 border-transparent px-1 pb-2.5 text-sm font-medium
-               text-muted transition-colors hover:text-ink;
+        @apply inline-flex items-center border-b-2 border-transparent px-0.5 pb-2.5 text-sm font-medium
+               text-muted transition-colors duration-150 hover:text-ink;
     }
     .tab-active {
         @apply border-primary font-semibold text-primary;

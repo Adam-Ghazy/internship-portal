@@ -11,19 +11,17 @@ export default {
     theme: {
         extend: {
             colors: {
-                // Palet brand INKA — nilai warna disamakan persis dengan mockup/prototype V3
-                // (--ink #24242a, --muted #64646c, --line #e3e3e6, --bg #f8f8f8, --green #226047, --amber #795419).
-                // 'primary' = merah kontras 5.44:1 untuk teks putih; bukan nilai resmi brand-guide.
+                // Palet brand INKA — merah korporat diredam saturasinya agar nyaman dibaca (kontras 6.15:1 untuk teks putih).
                 primary: {
-                    DEFAULT: '#d60008',
-                    hover: '#a60b25',
-                    accent: '#ff0009',
-                    soft: '#fff0f2',
+                    DEFAULT: '#be1e2d',
+                    hover: '#991522',
+                    accent: '#d62839',
+                    soft: '#fdf2f3',
                 },
-                ink: '#24242a',
-                muted: '#64646c',
-                line: '#e3e3e6',
-                surface: '#f8f8f8',
+                ink: '#1f2430',
+                muted: '#5f6673',
+                line: '#e5e7eb',
+                surface: '#f5f6f8',
                 paper: '#ffffff',
                 navy: '#16213a',
                 info: '#3b5bdb',
@@ -37,10 +35,10 @@ export default {
                 sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'Arial', 'sans-serif'],
             },
             maxWidth: {
-                content: '1360px',
+                content: '1240px',
             },
             borderRadius: {
-                card: '12px',
+                card: '10px',
             },
         },
     },
